@@ -1,0 +1,48 @@
+package ru.tournament;
+
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+
+public class TournamentListener implements Listener {
+
+    private final TournamentManager manager;
+
+    public TournamentListener(TournamentManager manager) {
+        this.manager = manager;
+    }
+
+    /** Участники турнира не могут умереть ни от чего, кроме смерти в бою (обрабатывается в FightListener) */
+    @EventHandler
+    public void onDamage(EntityDamageEvent e) {
+        if (!(e.getEntity() instanceof Player p)) return;
+        if (!manager.isInTournament(p)) return;
+
+        PlayerState st = manager.getState(p);
+        // В бою урон разрешён (иначе бой не закончится), но смерть от урона —
+        // всё равно обрабатывается FightListener. Запрещаем только не-боевой урон:
+        // голод, эффекты, падение, огонь и т.д. — в состоянии QUEUED/WINNER/LOSER/SPECTATOR.
+        if (st != PlayerState.FIGHTING) {
+            e.setCancelled(true);
+        }
+    }
+
+    /** Блокировка всех команд, кроме /tur, для участников и наблюдателей */
+    @EventHandler
+    public void onCommand(PlayerCommandPreprocessEvent e) {
+        Player p = e.getPlayer();
+        if (!manager.isInTournament(p)) return;
+
+        String msg = e.getMessage().toLowerCase();
+        // Разрешаем /tur и его подкоманды
+        if (msg.equals("/tur") || msg.startsWith("/tur ")) return;
+
+        // Админам разрешаем всё
+        if (p.hasPermission("tournament.admin")) return;
+
+        e.setCancelled(true);
+        p.sendMessage(manager.getMsg("commands-blocked"));
+    }
+}
